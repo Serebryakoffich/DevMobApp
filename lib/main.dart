@@ -4,7 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
-import 'package:web/web.dart' as web;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'platform_redirect_stub.dart'
+    if (dart.library.js_interop) 'platform_redirect_web.dart' as platform;
 
 const supabaseUrl = 'https://lzuiudntsxcorceiriqa.supabase.co';
 const supabaseKey = 'sb_publishable_dT4ixQgQjDctJucWPDTjAw_mWT_Q0ZA';
@@ -42,12 +44,13 @@ Future<void> main() async {
 }
 
 Future<void> handleYandexCallback() async {
+  if (!kIsWeb) return;
   final frag = Uri.base.fragment;
   if (frag.isEmpty) return;
   final p = Uri.splitQueryString(frag);
   final token = p['access_token'];
   if (token == null || p['state'] != 'yandex') return;
-  web.window.history.replaceState(null, '', web.window.location.pathname);
+  platform.cleanUrl();
   String name = 'Яндекс пользователь';
   try {
     final r = await http.get(Uri.parse(
@@ -61,7 +64,7 @@ Future<void> handleYandexCallback() async {
   await prefs.setString('manual_session', jsonEncode({'provider': 'yandex', 'name': name}));
 }
 
-// ===== NAVIGATOR: стартовый экран — авторизация =====
+// NAVIGATOR авторизация
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
   @override
@@ -91,11 +94,11 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void initState() {
     super.initState();
-    _restore(); // если сессия уже есть (GitHub-возврат / prefs) — сразу в кабинет
+    _restore();
   }
 
   Future<void> _restore() async {
-    await Future.delayed(loadDelay); // анимация на старте
+    await Future.delayed(loadDelay);
     final s = db.auth.currentSession;
     if (s != null) {
       final m = s.user.userMetadata ?? {};
@@ -143,7 +146,7 @@ class _AuthScreenState extends State<AuthScreen> {
       }
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('manual_session', jsonEncode({'provider': 'local', 'name': username}));
-      _goHome({'provider': 'local', 'name': username}); // регистрация = сразу вход
+      _goHome({'provider': 'local', 'name': username});
     } catch (e) {
       show('Ошибка: $e', err: true);
     } finally {
@@ -151,17 +154,19 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  Future<void> githubLogin() async {
-    await db.auth.signInWithOAuth(OAuthProvider.github,
-        redirectTo: Uri.base.origin + Uri.base.path);
-  }
+    Future<void> githubLogin() async {
+  if (!kIsWeb) { show('GitHub-вход доступен в web-версии', err: true); return; }
+  await db.auth.signInWithOAuth(OAuthProvider.github,
+      redirectTo: Uri.base.origin + Uri.base.path);
+    }
 
-  void yandexLogin() {
-    final redirect = Uri.base.origin + Uri.base.path;
-    web.window.location.href =
-        'https://oauth.yandex.ru/authorize?response_type=token&client_id=$yandexAppId'
-        '&redirect_uri=${Uri.encodeComponent(redirect)}&state=yandex';
-  }
+    void yandexLogin() {
+        if (!kIsWeb) { show('Яндекс-вход доступен в web-версии', err: true); return; }
+        final redirect = Uri.base.origin + Uri.base.path;
+        platform.redirect(
+            'https://oauth.yandex.ru/authorize?response_type=token&client_id=$yandexAppId'
+            '&redirect_uri=${Uri.encodeComponent(redirect)}&state=yandex');
+    }
 
   @override
   Widget build(BuildContext context) {
@@ -215,7 +220,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-// ===== КАБИНЕТ: FutureBuilder + gif + Navigator.push =====
+// кабинет
 class HomeScreen extends StatefulWidget {
   final Map<String, String> session;
   const HomeScreen({super.key, required this.session});
@@ -402,7 +407,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// ===== Второй экран для Navigator.push =====
+// второй экран для Navigator.push
 class TaskDetailScreen extends StatelessWidget {
   final Map<String, dynamic> task;
   const TaskDetailScreen({super.key, required this.task});
