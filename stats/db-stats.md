@@ -1,5 +1,5 @@
 # Supabase DB stats
-Updated: 2026-12-30T18:24:40Z
+Updated: 2026-12-31T16:51:16Z
 
 | table | rows |
 |---|---|
